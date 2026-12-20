@@ -1,17 +1,34 @@
 import SwiftUI
-import Playgrounds
 
 struct ContentView: View {
-    var body: some View {
-        Text("Karabiner")
-            .padding()
+    @State private var menuController = RadialMenuController()
+
+    private var sampleItems: [RadialMenuItem] {
+        [
+            RadialMenuItem(title: "Копировать", symbolName: "doc.on.doc") {
+                print("Копировать")
+            },
+            RadialMenuItem(title: "Вырезать", symbolName: "scissors") {
+                print("Вырезать")
+            },
+            RadialMenuItem(title: "Вставить", symbolName: "doc.on.clipboard") {
+                print("Вставить")
+            },
+            RadialMenuItem(title: "Удалить", symbolName: "trash") {
+                print("Удалить")
+            }
+        ]
     }
-}
 
-#Preview {
-    ContentView()
-}
+    var body: some View {
+        VStack(spacing: 12) {
+            Text("Karabiner")
+                .font(.headline)
 
-#Playground {
-    _ = 1 + 2
+            Button("Открыть меню") {
+                menuController.show(items: sampleItems)
+            }
+        }
+        .padding(32)
+    }
 }
