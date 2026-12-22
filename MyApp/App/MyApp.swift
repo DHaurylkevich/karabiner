@@ -26,7 +26,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func showMenu() {
         radianController.toggle(items: MenuItems.all)
-    }}
+    }
+}
 
 @main struct MyApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
