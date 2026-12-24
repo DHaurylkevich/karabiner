@@ -7,7 +7,7 @@ final class RadialController {
     private var generation = 0
 
     @discardableResult
-    func toggle(items: [RadialMenuItem]) -> Bool {
+    func toggle(items: [any MenuItem]) -> Bool {
         if let panel, panel.isVisible {
             close()
             return false
@@ -17,7 +17,7 @@ final class RadialController {
         return true
     }
 
-    func show(items: [RadialMenuItem]) {
+    func show(items: [any MenuItem]) {
         generation += 1
 
         panel?.orderOut(nil)
@@ -61,7 +61,7 @@ final class RadialController {
         }
     }
 
-    private func makePanel(items: [RadialMenuItem]) -> RadialPanel {
+    private func makePanel(items: [any MenuItem]) -> RadialPanel {
         let panel = RadialPanel(
             contentRect: NSRect(
                 x: 0,

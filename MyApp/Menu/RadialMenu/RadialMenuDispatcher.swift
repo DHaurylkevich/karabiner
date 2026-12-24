@@ -1,0 +1,38 @@
+import AppKit
+import UniformTypeIdentifiers
+
+@MainActor
+struct RadialMenuDispatcher {
+    func click(_ item: any MenuItem) {
+        if let button = item as? any Tappable {
+            run { try await button.tap() }
+        } else if let target = item as? any FileAccepting {
+            run {
+                guard let files = pickFiles(target.allowedTypes) else { return }
+                try await target.handle(files)
+            }
+        }
+    }
+    
+    private func pickFiles(_ types: [UTType]) -> [URL]? {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = types
+        panel.allowsMultipleSelection = true
+        NSApp.activate()
+        return panel.runModal() == .OK ? panel.urls : nil
+    }
+    
+    private func run(_ action: @escaping @MainActor () async throws -> Void) {
+        Task {
+            do { try await action() }
+            catch { NSAlert(error: error).runModal() }
+        }
+    }
+    
+    func drop(_ files: [URL], on target: any FileAccepting) -> Bool {
+        guard files.allSatisfy(target.accepts) else { return false }
+        run { try await target.handle(files) }
+        
+        return true
+    }
+}
