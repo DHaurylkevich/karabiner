@@ -8,18 +8,23 @@ struct RadialMenuDispatcher {
             run { try await button.tap() }
         } else if let target = item as? any FileAccepting {
             run {
-                guard let files = pickFiles(target.allowedTypes) else { return }
+                guard let files = await pickFiles(target.allowedTypes) else { return }
                 try await target.handle(files)
             }
         }
     }
     
-    private func pickFiles(_ types: [UTType]) -> [URL]? {
-        let panel = NSOpenPanel()
-        panel.allowedContentTypes = types
-        panel.allowsMultipleSelection = true
-        NSApp.activate()
-        return panel.runModal() == .OK ? panel.urls : nil
+    private func pickFiles(_ types: [UTType]) async -> [URL]? {
+        await withCheckedContinuation { continuation in
+            let panel = NSOpenPanel()
+            panel.allowedContentTypes = types
+            panel.allowsMultipleSelection = true
+            panel.canChooseDirectories = false
+            NSApp.activate()
+            panel.begin { response in
+                continuation.resume(returning: response == .OK ? panel.urls : nil)
+            }
+        }
     }
     
     private func run(_ action: @escaping @MainActor () async throws -> Void) {
