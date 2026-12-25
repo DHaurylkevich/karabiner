@@ -1,7 +1,7 @@
 import AppKit
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
-    private let radianController = RadialController()
+    private let radialController = RadialController()
     private let hotKeyService = HotKeyService()
     
     private let modules : [any ModuleContainer] = [RedactionModule(), DemoModule()]
@@ -13,6 +13,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
     
     func showMenu() {
-        radianController.toggle(items: modules.flatMap{ $0.items })
+        radialController.toggle(items: modules.flatMap{ $0.items })
     }
 }

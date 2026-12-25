@@ -8,7 +8,7 @@ import AppKit
         MenuBarExtra("RadialMenu", systemImage: "circle.grid.2x2") {
             Button("Open"){ appDelegate.showMenu() }
             Divider()
-            Button("Exite") { NSApplication.shared.terminate(nil) }
+            Button("Quit") { NSApplication.shared.terminate(nil) }
         }
     }
 }

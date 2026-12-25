@@ -2,18 +2,16 @@ import AppKit
 import UniformTypeIdentifiers
 
 struct RedactionButton: FileAccepting {
-    let id = "translator.clipboard"
+    let id = "redaction.file"
     let title = "Скрыть"
-    let icon = "character.bubble"
-    let allowedTypes: [UTType] = [.item]
+    let icon = "eye.slash"
+    let allowedTypes: [UTType] = [.text, .image, .pdf]
+    let service: RedactionService
 
     func handle(_ files: [URL]) async throws {
-        let paths = files
-            .map { $0.path(percentEncoded: false) }
-            .joined(separator: "\n")
-
-        let pasteboard = NSPasteboard.general
-        pasteboard.clearContents()
-        pasteboard.setString(paths, forType: .string)
+        for url in files {
+            let result = try await service.redaction(url)
+            print("Redaction:", url.lastPathComponent, "→", result)
+        }
     }
 }
