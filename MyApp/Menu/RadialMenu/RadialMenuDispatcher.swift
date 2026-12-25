@@ -14,12 +14,18 @@ struct RadialMenuDispatcher {
         }
     }
     
+    private static let openPanel: NSOpenPanel = {
+        let panel = NSOpenPanel()
+        panel.allowsMultipleSelection = true
+        panel.canChooseDirectories = false
+//        panel.directoryURL = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first
+        return panel
+    }()
+
     private func pickFiles(_ types: [UTType]) async -> [URL]? {
         await withCheckedContinuation { continuation in
-            let panel = NSOpenPanel()
+            let panel = Self.openPanel
             panel.allowedContentTypes = types
-            panel.allowsMultipleSelection = true
-            panel.canChooseDirectories = false
             NSApp.activate()
             panel.begin { response in
                 continuation.resume(returning: response == .OK ? panel.urls : nil)
