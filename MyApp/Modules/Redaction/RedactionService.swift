@@ -1,80 +1,62 @@
 import Foundation
 import UniformTypeIdentifiers
 
-struct RedactionService {
+nonisolated struct RedactionService: Sendable {
     private let textDetector = SensitiveTextDetector()
-    
+    let imageRedactor: ImageRedactor
+
+    init(imageRedactor: ImageRedactor = ImageRedactor()) {
+        self.imageRedactor = imageRedactor
+    }
+
     func detectFindings(in text: String) -> [TextFinding] {
         textDetector.detect(in: text)
     }
-    
-//        1. Импорт документа
-    func importDocument(from url: URL) throws -> ImportedDocument {
+
+    func loadDocument(from url: URL) throws -> ImportedDocument {
         let needsStop = url.startAccessingSecurityScopedResource()
         defer {
             if needsStop {
                 url.stopAccessingSecurityScopedResource()
             }
         }
-        
+
         let values = try url.resourceValues(forKeys: [.contentTypeKey, .isDirectoryKey])
         if values.isDirectory == true {
             throw RedactionError.isDirectory(url)
         }
-        
+
         guard FileManager.default.isReadableFile(atPath: url.path) else {
             throw RedactionError.notReadable(url)
         }
-        
+
         guard let type = values.contentType else {
             throw RedactionError.unsupportedFormat(url)
         }
-        
+
         if type.conforms(to: .pdf) {
-            return ImportedDocument(url: url, payload: .pdf(url))
+            throw RedactionError.formatNotReady("PDF")
         }
-        
+
         if type.conforms(to: .image) {
-            return ImportedDocument(url: url, payload: .image(url))
+            let data = try Data(contentsOf: url)
+            guard !data.isEmpty else {
+                throw RedactionError.emptyFile(url)
+            }
+            guard let cgImage = imageRedactor.loadNormalizedCGImage(from: data) else {
+                throw RedactionError.unreadableImage(url)
+            }
+            return ImportedDocument(url: url, payload: .image(cgImage))
         }
-        
+
         if type.conforms(to: .text) {
             let text = try readText(from: url)
             return ImportedDocument(url: url, payload: .text(text))
         }
-        
+
         throw RedactionError.unsupportedFormat(url)
     }
-        
-    func redaction(_ url: URL) async throws -> ImportedDocument {
-        let doc = try importDocument(from: url)
-        switch doc.payload {
-        case .text:
-            return doc
-        case .image, .pdf:
-            throw RedactionError.formatNotReady(doc.payload.formatTitle)
-        }
-    }
 
-    private func readText(from url: URL) throws -> String {
-        let data = try Data(contentsOf: url)
-        if data.isEmpty {
-            throw RedactionError.emptyFile(url)
-        }
-        
-        guard let text = String(data: data, encoding: .utf8)
-                ?? String(data: data, encoding: .windowsCP1251) else {
-            throw RedactionError.unreadableText(url)
-        }
-        
-        guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-            throw RedactionError.emptyFile(url)
-        }
-        
-        return text
-    }
-    
-    // Этап 7: применяем активные диапазоны и формируем скрытый текст
     func applyRedaction(
         to text: String,
         findings: [TextFinding],
@@ -109,7 +91,6 @@ struct RedactionService {
         }
     }
 
-    // Ручное доскрытие любой фразы (регистронезависимо, без пересечений)
     func addManualPhrase(
         _ rawPhrase: String,
         in text: String,
@@ -141,33 +122,21 @@ struct RedactionService {
         return (existing + additions).sorted { $0.range.lowerBound < $1.range.lowerBound }
     }
 
-    func writeText(_ text: String, to destinationURL: URL) throws {
-        try text.write(to: destinationURL, atomically: true, encoding: .utf8)
-    }
-    
-    
-//           Получение файла, проверка доступности, определение формата.
-//        2. Извлечение содержимого (Extraction)
-//           
-//           Получение текста и информации о расположении его частей в исходном документе.
-//        3. Анализ содержимого (Detection)
-//           
-//           Поиск потенциально конфиденциальной информации.
-//        4. Формирование предложений (Mapping)
-//           
-//           Преобразование найденных фрагментов в конкретные области исходного документа.
-//        5. Предварительный просмотр (Preview)
-//           
-//           Отображение найденной информации пользователю с визуальным выделением.
-//        6. Проверка пользователем (Review)
-//           
-//           Подтверждение, отклонение, изменение найденных областей и добавление собственных.
-//        7. Редактирование (Redaction)
-//           
-//           Физическое удаление или необратимое закрытие выбранной информации.
-//        8. Экспорт (Export)
-//           
-//           Создание нового документа и проверка результата.
-//    А и надо будет добавить детальную подсветку найденных персональных данных (email, телефоны, IP) прямо в предпросмотре текста в модуле скрытия.
-}
+    private func readText(from url: URL) throws -> String {
+        let data = try Data(contentsOf: url)
+        guard !data.isEmpty else {
+            throw RedactionError.emptyFile(url)
+        }
 
+        guard let text = String(data: data, encoding: .utf8)
+                ?? String(data: data, encoding: .windowsCP1251) else {
+            throw RedactionError.unreadableText(url)
+        }
+
+        guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            throw RedactionError.emptyFile(url)
+        }
+
+        return text
+    }
+}

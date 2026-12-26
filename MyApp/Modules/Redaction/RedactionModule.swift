@@ -3,7 +3,7 @@ import SwiftUI
 final class RedactionModule: ModuleContainer {
     private let service: RedactionService
     private let windowController: ToolWindowController
-    let items: [any MenuItem] = []
+    private(set) var items: [any MenuItem] = []
 
     init(service: RedactionService = RedactionService()) {
         self.service = service
@@ -16,11 +16,12 @@ final class RedactionModule: ModuleContainer {
     }
 
     private func present(_ document: ImportedDocument) {
+        let windowController = self.windowController
+
         switch document.payload {
         case .text(let text):
             let findings = service.detectFindings(in: text)
             let service = self.service
-            let windowController = self.windowController
 
             windowController.show(
                 title: "Скрытие — \(document.url.lastPathComponent)",
@@ -34,7 +35,24 @@ final class RedactionModule: ModuleContainer {
                     onClose: { [weak windowController] in windowController?.close() }
                 )
             }
-        case .image, .pdf:
+
+        case .image(let cgImage):
+            let redactor = service.imageRedactor
+
+            windowController.show(
+                title: "Скрытие фото — \(document.url.lastPathComponent)",
+                size: NSSize(width: 940, height: 640),
+                autosaveName: "RedactionImageWindow"
+            ) {
+                RedactionImageView(
+                    sourceURL: document.url,
+                    baseImage: cgImage,
+                    redactor: redactor,
+                    onClose: { [weak windowController] in windowController?.close() }
+                )
+            }
+
+        case .pdf:
             break
         }
     }

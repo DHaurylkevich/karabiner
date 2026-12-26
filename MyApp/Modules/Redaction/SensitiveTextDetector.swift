@@ -1,6 +1,6 @@
 import Foundation
 
-struct SensitiveTextDetector {
+nonisolated struct SensitiveTextDetector: Sendable {
     private struct Rule {
         let category: RedactionCategory
         let pattern: String
@@ -31,14 +31,14 @@ struct SensitiveTextDetector {
             priority: 85
         ),
         Rule(
+            category: .passport,
+            pattern: #"\b\d{4}[ \t]\d{6}\b"#,
+            priority: 80
+        ),
+        Rule(
             category: .phone,
             pattern: #"(?:\+?\d[\d \t()-]{8,16}\d)"#,
             priority: 75
-        ),
-        Rule(
-            category: .passport,
-            pattern: #"\b\d{4}[ \t]\d{6}\b"#,
-            priority: 70
         ),
         Rule(
             category: .ip,
