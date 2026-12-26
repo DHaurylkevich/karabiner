@@ -57,9 +57,7 @@ final class ToolWindowController: NSObject, NSWindowDelegate {
         window.isReleasedWhenClosed = false
         window.delegate = self
 
-        // Сначала пытаемся восстановить сохранённую позицию, и только иначе центрируем
         if let autosaveName, window.setFrameAutosaveName(autosaveName) {
-            // позиция восстановлена
         } else {
             window.center()
         }

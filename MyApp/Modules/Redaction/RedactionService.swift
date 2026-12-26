@@ -1,5 +1,4 @@
 import Foundation
-import AppKit
 import UniformTypeIdentifiers
 
 struct RedactionService {
@@ -8,7 +7,7 @@ struct RedactionService {
     func detectFindings(in text: String) -> [TextFinding] {
         textDetector.detect(in: text)
     }
-//        url
+    
 //        1. Импорт документа
     func importDocument(from url: URL) throws -> ImportedDocument {
         let needsStop = url.startAccessingSecurityScopedResource()
@@ -142,29 +141,11 @@ struct RedactionService {
         return (existing + additions).sorted { $0.range.lowerBound < $1.range.lowerBound }
     }
 
-    // Этап 8: асинхронное сохранение через NSSavePanel (оригинал не перезаписываем)
-    @MainActor
-    func saveText(_ text: String, suggestedFrom sourceURL: URL) async throws -> URL? {
-        let baseName = sourceURL.deletingPathExtension().lastPathComponent
-        let ext = sourceURL.pathExtension.isEmpty ? "txt" : sourceURL.pathExtension
-
-        let panel = NSSavePanel()
-        panel.nameFieldStringValue = "\(baseName)_redacted.\(ext)"
-        panel.directoryURL = sourceURL.deletingLastPathComponent()
-        panel.canCreateDirectories = true
-        panel.allowedContentTypes = [UTType(filenameExtension: ext) ?? .plainText]
-
-        let savedURL: URL? = await withCheckedContinuation { continuation in
-            panel.begin { response in
-                continuation.resume(returning: response == .OK ? panel.url : nil)
-            }
-        }
-
-        guard let savedURL else { return nil }
-        try text.write(to: savedURL, atomically: true, encoding: .utf8)
-        return savedURL
+    func writeText(_ text: String, to destinationURL: URL) throws {
+        try text.write(to: destinationURL, atomically: true, encoding: .utf8)
     }
-//
+    
+    
 //           Получение файла, проверка доступности, определение формата.
 //        2. Извлечение содержимого (Extraction)
 //           

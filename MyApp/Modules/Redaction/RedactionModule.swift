@@ -1,7 +1,41 @@
-struct RedactionModule: ModuleContainer {
-    let items: [ any MenuItem]
-    
-    init(service: RedactionService = RedactionService()){
-        items = [RedactionButton(service: service)]
+import SwiftUI
+
+final class RedactionModule: ModuleContainer {
+    private let service: RedactionService
+    private let windowController: ToolWindowController
+    let items: [any MenuItem] = []
+
+    init(service: RedactionService = RedactionService()) {
+        self.service = service
+        self.windowController = ToolWindowController()
+        self.items = [
+            RedactionButton(service: service) { [weak self] document in
+                self?.present(document)
+            }
+        ]
+    }
+
+    private func present(_ document: ImportedDocument) {
+        switch document.payload {
+        case .text(let text):
+            let findings = service.detectFindings(in: text)
+            let service = self.service
+            let windowController = self.windowController
+
+            windowController.show(
+                title: "Скрытие — \(document.url.lastPathComponent)",
+                autosaveName: "RedactionTextWindow"
+            ) {
+                RedactionTextView(
+                    sourceURL: document.url,
+                    originalText: text,
+                    initialFindings: findings,
+                    service: service,
+                    onClose: { [weak windowController] in windowController?.close() }
+                )
+            }
+        case .image, .pdf:
+            break
+        }
     }
 }

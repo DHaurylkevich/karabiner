@@ -46,14 +46,24 @@ struct SensitiveTextDetector {
             priority: 65
         )
     ]
+    
+    private struct CompiledRule {
+        let category: RedactionCategory
+        let regex: NSRegularExpression
+        let priority: Int
+    }
+
+    private static let compiledRules: [CompiledRule] = rules.compactMap { rule in
+        guard let regex = try? NSRegularExpression(pattern: rule.pattern) else { return nil }
+        return CompiledRule(category: rule.category, regex: regex, priority: rule.priority)
+    }
 
     func detect(in text: String) -> [TextFinding] {
         var candidates: [Candidate] = []
         let fullRange = NSRange(text.startIndex..<text.endIndex, in: text)
 
-        for rule in Self.rules {
-            guard let regex = try? NSRegularExpression(pattern: rule.pattern) else { continue }
-            regex.enumerateMatches(in: text, range: fullRange) { match, _, _ in
+        for rule in Self.compiledRules {
+            rule.regex.enumerateMatches(in: text, range: fullRange) { match, _, _ in
                 guard let match, let range = Range(match.range, in: text) else { return }
                 let value = String(text[range])
 

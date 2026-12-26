@@ -2,6 +2,7 @@
 
 **/xcuserdata/
 *.xcuserstate
+Karabiner.xcodeproj/-Xcc/
 
 build/
 DerivedData/

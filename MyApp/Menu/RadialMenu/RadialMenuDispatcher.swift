@@ -16,7 +16,7 @@ struct RadialMenuDispatcher {
     
     private static let openPanel: NSOpenPanel = {
         let panel = NSOpenPanel()
-        panel.allowsMultipleSelection = true
+        panel.allowsMultipleSelection = false
         panel.canChooseDirectories = false
 //        panel.directoryURL = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first
         return panel
