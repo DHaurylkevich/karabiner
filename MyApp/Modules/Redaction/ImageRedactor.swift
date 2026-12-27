@@ -84,12 +84,13 @@ nonisolated final class ImageRedactor: @unchecked Sendable {
     }
 
     private func pixelRect(from normalized: CGRect, width: CGFloat, height: CGFloat) -> CGRect {
+        let bounds = CGRect(x: 0, y: 0, width: width, height: height)
         let x = max(0, min(width, normalized.minX * width))
         let w = max(0, min(width - x, normalized.width * width))
         // Convert from top-left (SwiftUI) to bottom-left (CoreGraphics)
         let y = max(0, min(height, (1 - normalized.maxY) * height))
         let h = max(0, min(height - y, normalized.height * height))
-        return CGRect(x: x, y: y, width: w, height: h).integral
+        return CGRect(x: x, y: y, width: w, height: h).integral.intersection(bounds)
     }
 
     /// Crops only the target region (plus filter padding) instead of filtering the entire image per rect.

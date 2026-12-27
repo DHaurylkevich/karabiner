@@ -38,6 +38,7 @@ final class RedactionModule: ModuleContainer {
 
         case .image(let cgImage):
             let redactor = service.imageRedactor
+            let detector = service.imageDetector
 
             windowController.show(
                 title: "Скрытие фото — \(document.url.lastPathComponent)",
@@ -48,12 +49,10 @@ final class RedactionModule: ModuleContainer {
                     sourceURL: document.url,
                     baseImage: cgImage,
                     redactor: redactor,
+                    detector: detector,
                     onClose: { [weak windowController] in windowController?.close() }
                 )
             }
-
-        case .pdf:
-            break
         }
     }
 }

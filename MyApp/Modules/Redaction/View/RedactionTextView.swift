@@ -100,36 +100,24 @@ struct RedactionTextView: View {
 
     @ViewBuilder
     private var sidebarContent: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text("Способ маскировки")
-                .font(.subheadline.weight(.semibold))
-
-            Picker("", selection: $maskStyle) {
-                ForEach(TextMaskStyle.allCases) { style in
-                    Text(style.title).tag(style)
-                }
-            }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-        }
+        RedactionStylePicker(
+            title: "Способ маскировки",
+            selection: $maskStyle,
+            label: \.title
+        )
 
         VStack(alignment: .leading, spacing: 6) {
-            HStack {
-                Text("Найденное (\(findings.count))")
-                    .font(.subheadline.weight(.semibold))
-                Spacer()
-                if !findings.isEmpty {
-                    Button(allEnabled ? "Снять все" : "Выбрать все") {
-                        let nextState = !allEnabled
-                        for index in findings.indices {
-                            findings[index].isEnabled = nextState
-                        }
+            RedactionListHeader(
+                title: "Найденное",
+                count: findings.count,
+                allEnabled: allEnabled,
+                onToggleAll: {
+                    let nextState = !allEnabled
+                    for index in findings.indices {
+                        findings[index].isEnabled = nextState
                     }
-                    .buttonStyle(.plain)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
                 }
-            }
+            )
 
             if findings.isEmpty {
                 Text("Ничего не найдено автоматически. Добавьте фразу вручную слева.")
@@ -138,37 +126,16 @@ struct RedactionTextView: View {
                     .padding(.vertical, 8)
             } else {
                 List {
-                    ForEach($findings) { $finding in
-                        HStack(spacing: 8) {
-                            Toggle("", isOn: $finding.isEnabled)
-                                .toggleStyle(.checkbox)
-                                .labelsHidden()
-
-                            VStack(alignment: .leading, spacing: 1) {
-                                Text(finding.category.title)
-                                    .font(.caption2.weight(.semibold))
-                                    .foregroundStyle(.secondary)
-                                Text(finding.value)
-                                    .font(.system(size: 12, design: .monospaced))
-                                    .strikethrough(finding.isEnabled)
-                                    .foregroundStyle(finding.isEnabled ? .secondary : .primary)
-                                    .lineLimit(1)
-                            }
-
-                            Spacer()
-
-                            if finding.isManual {
-                                Button {
-                                    findings.removeAll { $0.id == finding.id }
-                                } label: {
-                                    Image(systemName: "trash")
-                                        .font(.caption)
-                                }
-                                .buttonStyle(.plain)
-                                .foregroundStyle(.secondary)
-                            }
-                        }
-                        .padding(.vertical, 2)
+                    ForEach(findings) { finding in
+                        RedactionListRow(
+                            isEnabled: isEnabledBinding(for: finding.id),
+                            categoryTitle: finding.category.title,
+                            label: finding.value,
+                            isMonospaced: true,
+                            isStrikethrough: finding.isEnabled,
+                            showDelete: finding.isManual,
+                            onDelete: { removeFinding(id: finding.id) }
+                        )
                     }
                 }
                 .listStyle(.bordered)
@@ -192,6 +159,23 @@ struct RedactionTextView: View {
             Button("Закрыть", action: onClose)
                 .frame(maxWidth: .infinity)
         }
+    }
+
+    private func isEnabledBinding(for id: UUID) -> Binding<Bool> {
+        Binding(
+            get: {
+                findings.first(where: { $0.id == id })?.isEnabled ?? false
+            },
+            set: { newValue in
+                guard let index = findings.firstIndex(where: { $0.id == id }) else { return }
+                findings[index].isEnabled = newValue
+            }
+        )
+    }
+
+    private func removeFinding(id: UUID) {
+        guard let index = findings.firstIndex(where: { $0.id == id }) else { return }
+        findings.remove(at: index)
     }
 
     private func addManual() {

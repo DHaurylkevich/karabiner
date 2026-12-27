@@ -63,6 +63,7 @@ struct RadialMenuView: View {
                 .foregroundStyle(Colors.tooltipText)
                 .padding(.horizontal, 10)
                 .padding(.vertical, 4)
+                .background(Colors.face)
                 .overlay {
                     Rectangle()
                         .strokeBorder(Colors.border, lineWidth: Tokens.borderWidth)

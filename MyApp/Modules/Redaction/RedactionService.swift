@@ -2,11 +2,18 @@ import Foundation
 import UniformTypeIdentifiers
 
 nonisolated struct RedactionService: Sendable {
-    private let textDetector = SensitiveTextDetector()
+    private let textDetector: SensitiveTextDetector
+    let imageDetector: ImageTextDetector
     let imageRedactor: ImageRedactor
 
-    init(imageRedactor: ImageRedactor = ImageRedactor()) {
+    init(
+        textDetector: SensitiveTextDetector = SensitiveTextDetector(),
+        imageRedactor: ImageRedactor = ImageRedactor(),
+        imageDetector: ImageTextDetector? = nil
+    ) {
+        self.textDetector = textDetector
         self.imageRedactor = imageRedactor
+        self.imageDetector = imageDetector ?? ImageTextDetector(textDetector: textDetector)
     }
 
     func detectFindings(in text: String) -> [TextFinding] {
@@ -32,10 +39,6 @@ nonisolated struct RedactionService: Sendable {
 
         guard let type = values.contentType else {
             throw RedactionError.unsupportedFormat(url)
-        }
-
-        if type.conforms(to: .pdf) {
-            throw RedactionError.formatNotReady("PDF")
         }
 
         if type.conforms(to: .image) {

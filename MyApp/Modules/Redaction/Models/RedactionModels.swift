@@ -4,15 +4,6 @@ import Foundation
 nonisolated enum DocumentPayload {
     case text(String)
     case image(CGImage)
-    case pdf(URL)
-
-    var formatTitle: String {
-        switch self {
-        case .text: return "Текст"
-        case .image: return "Фото"
-        case .pdf: return "PDF"
-        }
-    }
 }
 
 nonisolated struct ImportedDocument {
@@ -49,7 +40,6 @@ nonisolated enum RedactionError: LocalizedError {
     case emptyFile(URL)
     case unreadableText(URL)
     case unreadableImage(URL)
-    case formatNotReady(String)
 
     var errorDescription: String? {
         switch self {
@@ -65,8 +55,6 @@ nonisolated enum RedactionError: LocalizedError {
             return "Не удалось прочитать «\(url.lastPathComponent)» как текст."
         case .unreadableImage(let url):
             return "Не удалось открыть изображение «\(url.lastPathComponent)»."
-        case .formatNotReady(let title):
-            return "Обработка формата «\(title)» ещё в разработке."
         }
     }
 }
