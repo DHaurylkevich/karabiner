@@ -53,6 +53,24 @@ final class RedactionModule: ModuleContainer {
                     onClose: { [weak windowController] in windowController?.close() }
                 )
             }
+
+        case .pdf(let pdfDocument):
+            let pdfRedactor = service.pdfRedactor
+            let imageRedactor = service.imageRedactor
+
+            windowController.show(
+                title: "Скрытие PDF — \(document.url.lastPathComponent)",
+                size: NSSize(width: 960, height: 660),
+                autosaveName: "RedactionPDFWindow"
+            ) {
+                RedactionPDFView(
+                    sourceURL: document.url,
+                    document: pdfDocument,
+                    pdfRedactor: pdfRedactor,
+                    imageRedactor: imageRedactor,
+                    onClose: { [weak windowController] in windowController?.close() }
+                )
+            }
         }
     }
 }

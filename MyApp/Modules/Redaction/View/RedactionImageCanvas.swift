@@ -1,18 +1,34 @@
 import CoreGraphics
 import SwiftUI
 
-struct RedactionImageCanvas: View {
-    let model: RedactionImageModel
+@MainActor
+protocol RedactionCanvasModel: AnyObject {
+    var baseImage: CGImage { get }
+    var rects: [RedactionRect] { get }
+    var selectedRectId: UUID? { get }
+    var hoveredRectId: UUID? { get }
+    var selectedRect: RedactionRect? { get }
+    func displayedImage(showOriginal: Bool) -> CGImage
+    func selectRect(at normalizedPoint: CGPoint)
+    func addRect(_ normalizedRect: CGRect)
+    func toggleRect(id: UUID)
+    func deleteSelected()
+}
+
+private enum CanvasMetrics {
+    static let minZoom: CGFloat = 1.0
+    static let maxZoom: CGFloat = 6.0
+    static let canvasPadding: CGFloat = 12
+    static let clickThreshold: CGFloat = 4
+}
+
+struct RedactionImageCanvas<Model: RedactionCanvasModel>: View {
+    let model: Model
     let showOriginal: Bool
 
     @State private var zoomScale: CGFloat = 1.0
     @State private var magnificationBase: CGFloat?
     @State private var draftRect: CGRect?
-
-    private static let minZoom: CGFloat = 1.0
-    private static let maxZoom: CGFloat = 6.0
-    private static let canvasPadding: CGFloat = 12
-    private static let clickThreshold: CGFloat = 4
 
     var body: some View {
         VStack(spacing: 8) {
@@ -72,7 +88,7 @@ struct RedactionImageCanvas: View {
                     }
                 }
             }
-            .padding(Self.canvasPadding)
+            .padding(CanvasMetrics.canvasPadding)
     }
 
     @ViewBuilder
@@ -139,7 +155,7 @@ struct RedactionImageCanvas: View {
                     Image(systemName: "minus.magnifyingglass")
                 }
                 .buttonStyle(.borderless)
-                .disabled(zoomScale <= Self.minZoom + 0.01)
+                .disabled(zoomScale <= CanvasMetrics.minZoom + 0.01)
                 .keyboardShortcut("-", modifiers: .command)
                 .help("Уменьшить (⌘−)")
 
@@ -160,7 +176,7 @@ struct RedactionImageCanvas: View {
                     Image(systemName: "plus.magnifyingglass")
                 }
                 .buttonStyle(.borderless)
-                .disabled(zoomScale >= Self.maxZoom - 0.01)
+                .disabled(zoomScale >= CanvasMetrics.maxZoom - 0.01)
                 .keyboardShortcut("=", modifiers: .command)
                 .help("Приблизить (⌘+)")
             }
@@ -187,11 +203,11 @@ struct RedactionImageCanvas: View {
     private func interactionGesture(in size: CGSize) -> some Gesture {
         DragGesture(minimumDistance: 0)
             .onChanged { value in
-                guard !showOriginal, dragDistance(value) >= Self.clickThreshold else { return }
+                guard !showOriginal, dragDistance(value) >= CanvasMetrics.clickThreshold else { return }
                 draftRect = normalizedRect(from: value.startLocation, to: value.location, in: size)
             }
             .onEnded { value in
-                let isClick = dragDistance(value) < Self.clickThreshold || showOriginal
+                let isClick = dragDistance(value) < CanvasMetrics.clickThreshold || showOriginal
                 let draft = normalizedRect(from: value.startLocation, to: value.location, in: size)
                 draftRect = nil
 
@@ -212,8 +228,8 @@ struct RedactionImageCanvas: View {
     }
 
     private func fittedImageSize(for viewport: CGSize) -> CGSize {
-        let maxW = max(1, viewport.width - Self.canvasPadding * 2)
-        let maxH = max(1, viewport.height - Self.canvasPadding * 2)
+        let maxW = max(1, viewport.width - CanvasMetrics.canvasPadding * 2)
+        let maxH = max(1, viewport.height - CanvasMetrics.canvasPadding * 2)
         let imgW = max(1, CGFloat(model.baseImage.width))
         let imgH = max(1, CGFloat(model.baseImage.height))
         let scale = min(maxW / imgW, maxH / imgH)
@@ -221,7 +237,7 @@ struct RedactionImageCanvas: View {
     }
 
     private func clampedZoom(_ value: CGFloat) -> CGFloat {
-        min(max(value, Self.minZoom), Self.maxZoom)
+        min(max(value, CanvasMetrics.minZoom), CanvasMetrics.maxZoom)
     }
 
     private func normalizedRect(from start: CGPoint, to end: CGPoint, in size: CGSize) -> CGRect {

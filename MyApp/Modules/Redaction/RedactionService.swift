@@ -1,19 +1,28 @@
 import Foundation
+import PDFKit
 import UniformTypeIdentifiers
 
 nonisolated struct RedactionService: Sendable {
     private let textDetector: SensitiveTextDetector
     let imageDetector: ImageTextDetector
     let imageRedactor: ImageRedactor
+    let pdfRedactor: PDFRedactor
 
     init(
         textDetector: SensitiveTextDetector = SensitiveTextDetector(),
         imageRedactor: ImageRedactor = ImageRedactor(),
-        imageDetector: ImageTextDetector? = nil
+        imageDetector: ImageTextDetector? = nil,
+        pdfRedactor: PDFRedactor? = nil
     ) {
         self.textDetector = textDetector
         self.imageRedactor = imageRedactor
-        self.imageDetector = imageDetector ?? ImageTextDetector(textDetector: textDetector)
+        let resolvedImageDetector = imageDetector ?? ImageTextDetector(textDetector: textDetector)
+        self.imageDetector = resolvedImageDetector
+        self.pdfRedactor = pdfRedactor ?? PDFRedactor(
+            textDetector: textDetector,
+            imageDetector: resolvedImageDetector,
+            imageRedactor: imageRedactor
+        )
     }
 
     func detectFindings(in text: String) -> [TextFinding] {
@@ -39,6 +48,17 @@ nonisolated struct RedactionService: Sendable {
 
         guard let type = values.contentType else {
             throw RedactionError.unsupportedFormat(url)
+        }
+
+        if type.conforms(to: .pdf) {
+            let data = try Data(contentsOf: url)
+            guard !data.isEmpty else {
+                throw RedactionError.emptyFile(url)
+            }
+            guard let document = PDFDocument(data: data), document.pageCount > 0 else {
+                throw RedactionError.unreadablePDF(url)
+            }
+            return ImportedDocument(url: url, payload: .pdf(document))
         }
 
         if type.conforms(to: .image) {

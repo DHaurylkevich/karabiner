@@ -1,9 +1,11 @@
 import CoreGraphics
 import Foundation
+import PDFKit
 
 nonisolated enum DocumentPayload {
     case text(String)
     case image(CGImage)
+    case pdf(PDFDocument)
 }
 
 nonisolated struct ImportedDocument {
@@ -40,6 +42,7 @@ nonisolated enum RedactionError: LocalizedError {
     case emptyFile(URL)
     case unreadableText(URL)
     case unreadableImage(URL)
+    case unreadablePDF(URL)
 
     var errorDescription: String? {
         switch self {
@@ -55,6 +58,8 @@ nonisolated enum RedactionError: LocalizedError {
             return "Не удалось прочитать «\(url.lastPathComponent)» как текст."
         case .unreadableImage(let url):
             return "Не удалось открыть изображение «\(url.lastPathComponent)»."
+        case .unreadablePDF(let url):
+            return "Не удалось открыть PDF «\(url.lastPathComponent)»."
         }
     }
 }

@@ -6,7 +6,7 @@ import UniformTypeIdentifiers
 
 @MainActor
 @Observable
-final class RedactionImageModel {
+final class RedactionImageModel: RedactionCanvasModel {
     @ObservationIgnored let sourceURL: URL
     @ObservationIgnored let baseImage: CGImage
     @ObservationIgnored private let redactor: ImageRedactor
