@@ -2,6 +2,7 @@ import CoreGraphics
 import Foundation
 import Observation
 import SwiftUI
+import AppKit
 import UniformTypeIdentifiers
 
 @MainActor
@@ -246,7 +247,26 @@ final class RedactionImageModel: RedactionCanvasModel {
             }
         }
     }
+    
+    func copyImage() {
+        guard let rendered = redactor.render(
+            baseImage: baseImage,
+            rects: rects,
+            style: maskStyle
+        ), let pngData = redactor.exportData(from: rendered, format: .png) else {
+            statusMessage = "Не удалось скопировать изображение"
+            return
+        }
 
+        let pasteboard = NSPasteboard.general
+        pasteboard.clearContents()
+        if pasteboard.setData(pngData, forType: .png) {
+            statusMessage = "Скопировано в буфер (без EXIF)"
+        } else {
+            statusMessage = "Не удалось записать изображение в буфер"
+        }
+    }
+    
     private func recordUndoSnapshot() {
         undoStack.append(rects)
         if undoStack.count > Self.maxUndoDepth {

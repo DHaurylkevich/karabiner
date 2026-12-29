@@ -120,7 +120,7 @@ struct RedactionImageView: View {
             .buttonStyle(.borderedProminent)
             .controlSize(.large)
             .disabled(model.isSaving)
-
+            
             Picker("Формат", selection: $model.exportFormat) {
                 ForEach(ImageExportFormat.allCases) { format in
                     Text(format.title).tag(format)
@@ -132,15 +132,20 @@ struct RedactionImageView: View {
             .fixedSize()
             .disabled(model.isSaving)
         }
-
+        
         HStack(spacing: 8) {
+            Button("Копировать") { model.copyImage() }
+                .keyboardShortcut("c", modifiers: .command)
+                .disabled(model.isSaving)
+                .frame(maxWidth: .infinity)
+            
             Button("Отменить") { model.undo() }
                 .keyboardShortcut("z", modifiers: .command)
                 .disabled(!model.canUndo)
                 .frame(maxWidth: .infinity)
-
-            Button("Закрыть", action: onClose)
-                .frame(maxWidth: .infinity)
         }
+        
+        Button("Закрыть", action: onClose)
+            .frame(maxWidth: .infinity)
     }
 }
