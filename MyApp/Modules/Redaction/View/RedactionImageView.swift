@@ -110,15 +110,28 @@ struct RedactionImageView: View {
 
     @ViewBuilder
     private var footerButtons: some View {
-        Button {
-            model.savePNG()
-        } label: {
-            Text(model.isSaving ? "Сохранение…" : "Сохранить PNG…")
-                .frame(maxWidth: .infinity)
+        HStack(spacing: 8) {
+            Button {
+                model.saveImage()
+            } label: {
+                Text(model.isSaving ? "Сохранение…" : "Сохранить \(model.exportFormat.title)…")
+                    .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.borderedProminent)
+            .controlSize(.large)
+            .disabled(model.isSaving)
+
+            Picker("Формат", selection: $model.exportFormat) {
+                ForEach(ImageExportFormat.allCases) { format in
+                    Text(format.title).tag(format)
+                }
+            }
+            .labelsHidden()
+            .pickerStyle(.menu)
+            .controlSize(.large)
+            .fixedSize()
+            .disabled(model.isSaving)
         }
-        .buttonStyle(.borderedProminent)
-        .controlSize(.large)
-        .disabled(model.isSaving)
 
         HStack(spacing: 8) {
             Button("Отменить") { model.undo() }

@@ -83,7 +83,7 @@ struct RadialMenuView: View {
     }
     
     @ViewBuilder
-    private func makeSegment(for item: any MenuItem, index : Int) -> some View{
+    private func makeSegment(for item: any MenuItem, index: Int) -> some View{
         let onHover: (Bool) -> Void = { isHovering in
             if isHovering {
                 hoveredItemId = item.id

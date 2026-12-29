@@ -15,6 +15,7 @@ final class RedactionImageModel: RedactionCanvasModel {
 
     var rects: [RedactionRect]
     var maskStyle: ImageMaskStyle = .black
+    var exportFormat: ImageExportFormat = .png
     var selectedRectId: UUID?
     var hoveredRectId: UUID?
     var renderedImage: CGImage?
@@ -72,8 +73,6 @@ final class RedactionImageModel: RedactionCanvasModel {
         showOriginal ? baseImage : (renderedImage ?? baseImage)
     }
 
-    // MARK: - Lifecycle
-
     func start() {
         rerender()
         startAutoDetectIfNeeded()
@@ -83,8 +82,6 @@ final class RedactionImageModel: RedactionCanvasModel {
         renderTask?.cancel()
         scanTask?.cancel()
     }
-
-    // MARK: - Selection & Mutations
 
     func selectRect(at normalizedPoint: CGPoint) {
         selectedRectId = rects
@@ -139,12 +136,12 @@ final class RedactionImageModel: RedactionCanvasModel {
     }
 
     func setRectEnabled(id: UUID, isEnabled: Bool) {
-            guard let index = rects.firstIndex(where: { $0.id == id }),
-                  rects[index].isEnabled != isEnabled else { return }
-            recordUndoSnapshot()
-            rects[index].isEnabled = isEnabled
-            rerender()
-        }
+        guard let index = rects.firstIndex(where: { $0.id == id }),
+              rects[index].isEnabled != isEnabled else { return }
+        recordUndoSnapshot()
+        rects[index].isEnabled = isEnabled
+        rerender()
+    }
 
     func toggleRect(id: UUID) {
         guard let index = rects.firstIndex(where: { $0.id == id }) else { return }
@@ -189,8 +186,6 @@ final class RedactionImageModel: RedactionCanvasModel {
         rerender()
     }
 
-    // MARK: - OCR, Render & Save
-
     func rerender() {
         renderTask?.cancel()
         let currentRects = rects
@@ -207,13 +202,14 @@ final class RedactionImageModel: RedactionCanvasModel {
         }
     }
 
-    func savePNG() {
+    func saveImage() {
         isSaving = true
         let currentRects = rects
         let currentStyle = maskStyle
         let base = baseImage
         let redactor = self.redactor
         let sourceURL = self.sourceURL
+        let format = exportFormat
 
         Task { @MainActor in
             defer { isSaving = false }
@@ -226,18 +222,18 @@ final class RedactionImageModel: RedactionCanvasModel {
                 ) else {
                     return nil
                 }
-                return redactor.pngData(from: finalImage)
+                return redactor.exportData(from: finalImage, format: format)
             }.value
 
             guard let data else {
-                statusMessage = "Не удалось подготовить PNG"
+                statusMessage = "Не удалось подготовить \(format.title)"
                 return
             }
 
             guard let url = await FileSaveDialog.pickURL(
                 suggestedFrom: sourceURL,
-                fileExtension: "png",
-                contentType: .png
+                fileExtension: format.fileExtension,
+                contentType: format.utType
             ) else {
                 return
             }

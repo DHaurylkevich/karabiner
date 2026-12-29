@@ -292,7 +292,6 @@ nonisolated struct SensitiveTextDetector: Sendable {
     private func isValidLuhn(_ raw: String) -> Bool {
         let digits = raw.compactMap(\.wholeNumberValue)
         guard (13...19).contains(digits.count) else { return false }
-        // Reject trivial all-same-digit sequences like 0000 0000 0000 0000
         guard Set(digits).count > 1 else { return false }
 
         var sum = 0
@@ -319,7 +318,7 @@ nonisolated struct SensitiveTextDetector: Sendable {
                 value = Int(scalar.value - 48)
                 remainder = (remainder * 10 + value) % 97
             } else if scalar.value >= 65 && scalar.value <= 90 {
-                value = Int(scalar.value - 55) // A=10 ... Z=35
+                value = Int(scalar.value - 55)
                 remainder = (remainder * 100 + value) % 97
             } else {
                 return false
@@ -334,7 +333,6 @@ nonisolated struct SensitiveTextDetector: Sendable {
 
         let body = digits.prefix(9)
         let number = body.reduce(0) { $0 * 10 + $1 }
-        // Control sum rules apply for numbers > 001-001-998
         if number <= 1_001_998 {
             return true
         }

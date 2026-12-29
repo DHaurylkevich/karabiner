@@ -1,7 +1,6 @@
 import AppKit
 import HotKey
 
-
 final class HotKeyService {
     private var hotKey: HotKey?
 

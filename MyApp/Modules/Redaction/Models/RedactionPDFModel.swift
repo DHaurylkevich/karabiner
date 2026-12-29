@@ -99,13 +99,10 @@ final class RedactionPDFModel {
         return pageInfo
     }
 
-    /// Lightweight adapter allowing `RedactionImageCanvas` to drive the currently displayed PDF page.
     var currentPageCanvasModel: PDFPageCanvasAdapter? {
         guard let currentPageImage else { return nil }
         return PDFPageCanvasAdapter(parent: self, baseImage: currentPageImage)
     }
-
-    // MARK: - Lifecycle & Navigation
 
     func start() {
         guard !hasStarted else { return }
@@ -137,8 +134,6 @@ final class RedactionPDFModel {
         hoveredRectId = nil
         loadCurrentPage()
     }
-
-    // MARK: - Mutations & Undo
 
     func selectRect(at normalizedPoint: CGPoint) {
         selectedRectId = currentRects
@@ -223,6 +218,7 @@ final class RedactionPDFModel {
         rectsByPage[pageIndex] = list
         rerender()
     }
+
     func toggleAllOnPage() {
         let pageIndex = currentPageIndex
         guard var list = rectsByPage[pageIndex], !list.isEmpty else { return }
@@ -268,8 +264,6 @@ final class RedactionPDFModel {
         }
     }
 
-    // MARK: - Rendering, Scanning & Export
-
     func rerender() {
         renderTask?.cancel()
         guard let base = currentPageImage else {
@@ -300,7 +294,6 @@ final class RedactionPDFModel {
             guard let self else { return }
             defer { self.isSaving = false }
 
-            // Ensure every page has been analyzed before exporting so no unviewed page leaks secrets.
             let unscanned = (0..<self.pageCount).filter { !self.scannedPages.contains($0) }
             if !unscanned.isEmpty {
                 self.statusMessage = "Проверяем оставшиеся страницы…"
@@ -341,8 +334,6 @@ final class RedactionPDFModel {
             }
         }
     }
-
-    // MARK: - Private
 
     private func loadCurrentPage() {
         loadPageTask?.cancel()

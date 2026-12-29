@@ -68,42 +68,57 @@ nonisolated final class ImageRedactor: @unchecked Sendable {
         return ctx.makeImage()
     }
 
-    func pngData(from image: CGImage) -> Data? {
+    func exportData(from image: CGImage, format: ImageExportFormat) -> Data? {
+        let outputImage = format.supportsAlpha ? image : (opaqueCopy(of: image) ?? image)
         let data = NSMutableData()
+
         guard let destination = CGImageDestinationCreateWithData(
             data,
-            UTType.png.identifier as CFString,
+            format.utType.identifier as CFString,
             1,
             nil
         ) else {
             return nil
         }
 
-        let cleanOptions: [CFString: Any] = [
-            kCGImageMetadataShouldExcludeXMP: true,
-            kCGImagePropertyExifDictionary: kCFNull as Any,
-            kCGImagePropertyExifAuxDictionary: kCFNull as Any,
-            kCGImagePropertyGPSDictionary: kCFNull as Any,
-            kCGImagePropertyTIFFDictionary: kCFNull as Any,
-            kCGImagePropertyIPTCDictionary: kCFNull as Any,
-            kCGImagePropertyPNGDictionary: kCFNull as Any
-        ]
-        CGImageDestinationAddImageAndMetadata(destination, image, nil, cleanOptions as CFDictionary)
-        guard CGImageDestinationFinalize(destination) else { return nil }
+        var options: [CFString: Any]?
+        if format == .jpeg || format == .heic {
+            options = [kCGImageDestinationLossyCompressionQuality: 0.9]
+        }
+
+        CGImageDestinationAddImage(destination, outputImage, options as CFDictionary?)
+
+        guard CGImageDestinationFinalize(destination), data.length > 0 else {
+            return nil
+        }
         return data as Data
+    }
+    
+    private func opaqueCopy(of image: CGImage) -> CGImage? {
+        guard let ctx = CGContext(
+            data: nil,
+            width: image.width,
+            height: image.height,
+            bitsPerComponent: 8,
+            bytesPerRow: 0,
+            space: CGColorSpaceCreateDeviceRGB(),
+            bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue
+        ) else {
+            return nil
+        }
+        ctx.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+        return ctx.makeImage()
     }
 
     private func pixelRect(from normalized: CGRect, width: CGFloat, height: CGFloat) -> CGRect {
         let bounds = CGRect(x: 0, y: 0, width: width, height: height)
         let x = max(0, min(width, normalized.minX * width))
         let w = max(0, min(width - x, normalized.width * width))
-        // Convert from top-left (SwiftUI) to bottom-left (CoreGraphics)
         let y = max(0, min(height, (1 - normalized.maxY) * height))
         let h = max(0, min(height - y, normalized.height * height))
         return CGRect(x: x, y: y, width: w, height: h).integral.intersection(bounds)
     }
 
-    /// Crops only the target region (plus filter padding) instead of filtering the entire image per rect.
     private func filteredCrop(
         from ciBase: CIImage,
         box: CGRect,

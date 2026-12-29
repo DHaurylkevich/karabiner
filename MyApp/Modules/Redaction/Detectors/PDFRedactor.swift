@@ -77,10 +77,10 @@ nonisolated final class PDFRedactor: @unchecked Sendable {
 
         return ctx.makeImage()
     }
-
+    
     func detectSensitiveRegions(
-            on page: PDFPage,
-            renderedImage: CGImage
+        on page: PDFPage,
+        renderedImage: CGImage
     ) throws -> PDFPageAnalysis {
         let embeddedText = page.string ?? ""
         let trimmedCount = embeddedText.trimmingCharacters(in: .whitespacesAndNewlines).count

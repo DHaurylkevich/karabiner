@@ -92,23 +92,19 @@ struct RedactionImageCanvas<Model: RedactionCanvasModel>: View {
                     Color.clear
                         .contentShape(Rectangle())
                         .gesture(interactionGesture(in: canvasSize))
-
+                    
                     ForEach(model.rects) { rect in
                         let isSelected = rect.id == model.selectedRectId
                         let isHovered = rect.id == model.hoveredRectId
                         if isSelected || isHovered || (!showOriginal && rect.isEnabled) {
-                            let displayNormalized = (editingRect?.id == rect.id)
-                                ? editingRect!.rect
-                                : rect.normalizedRect
                             rectOverlay(
-                                normalizedRect: displayNormalized,
+                                normalizedRect: displayRect(for: rect),
                                 isSelected: isSelected,
                                 isHovered: isHovered,
                                 in: canvasSize
                             )
                         }
                     }
-
                     if let draftRect {
                         let shape = PositionedRect(normalized: draftRect, containerSize: canvasSize)
                         shape
@@ -116,12 +112,13 @@ struct RedactionImageCanvas<Model: RedactionCanvasModel>: View {
                             .overlay { shape.stroke(Color.accentColor, lineWidth: 1.5) }
                             .allowsHitTesting(false)
                     }
-
+                    
                     if let selected = model.selectedRect {
-                        let activeRect = (editingRect?.id == selected.id)
-                            ? editingRect!.rect
-                            : selected.normalizedRect
-                        resizeHandles(for: selected.id, rect: activeRect, in: canvasSize)
+                        resizeHandles(
+                            for: selected.id,
+                            rect: displayRect(for: selected),
+                            in: canvasSize
+                        )
                     }
                 }
                 .coordinateSpace(name: "canvas")
@@ -129,6 +126,13 @@ struct RedactionImageCanvas<Model: RedactionCanvasModel>: View {
             .padding(CanvasMetrics.canvasPadding)
     }
 
+    private func displayRect(for rect: RedactionRect) -> CGRect {
+            if let editingRect, editingRect.id == rect.id {
+                return editingRect.rect
+            }
+            return rect.normalizedRect
+        }
+    
     @ViewBuilder
     private func rectOverlay(
         normalizedRect: CGRect,
@@ -253,8 +257,6 @@ struct RedactionImageCanvas<Model: RedactionCanvasModel>: View {
         }
         .frame(height: 24)
     }
-
-    // MARK: - Gestures & Geometry
 
     private var pinchGesture: some Gesture {
         MagnifyGesture()

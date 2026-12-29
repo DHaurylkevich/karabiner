@@ -57,11 +57,15 @@ final class ToolWindowController: NSObject, NSWindowDelegate {
         window.isReleasedWhenClosed = false
         window.delegate = self
 
-        if let autosaveName, window.setFrameAutosaveName(autosaveName) {
+        if let autosaveName {
+            if !window.setFrameUsingName(autosaveName) {
+                window.center()
+            }
+            window.setFrameAutosaveName(autosaveName)
         } else {
             window.center()
         }
-
+        
         self.window = window
         return window
     }
