@@ -79,36 +79,36 @@ nonisolated final class PDFRedactor: @unchecked Sendable {
     }
 
     func detectSensitiveRegions(
-        on page: PDFPage,
-        renderedImage: CGImage
+            on page: PDFPage,
+            renderedImage: CGImage
     ) throws -> PDFPageAnalysis {
         let embeddedText = page.string ?? ""
         let trimmedCount = embeddedText.trimmingCharacters(in: .whitespacesAndNewlines).count
-
+        
         var embeddedRects: [RedactionRect] = []
         if trimmedCount > 0 {
             embeddedRects = detectInEmbeddedText(embeddedText, on: page)
         }
-
-        // If the page has substantial embedded text, trust it and skip slower OCR.
+        
         if trimmedCount >= 12 {
-            return PDFPageAnalysis(rects: sortTopLeft(embeddedRects), source: .embeddedText)
+            let faceRects = (try? imageDetector.detectFaces(in: renderedImage)) ?? []
+            return PDFPageAnalysis(
+                rects: faceRects + sortTopLeft(embeddedRects),
+                source: .embeddedText
+            )
         }
-
-        // Otherwise treat it as a scan/image-heavy page and run Vision OCR.
+        
         let ocrRects = try imageDetector.detect(in: renderedImage)
         if embeddedRects.isEmpty {
             let source: PDFDetectionSource = ocrRects.isEmpty ? .none : .ocr
             return PDFPageAnalysis(rects: ocrRects, source: source)
         }
-
+        
         let merged = mergeNonOverlapping(primary: embeddedRects, secondary: ocrRects)
         let source: PDFDetectionSource = merged.count > embeddedRects.count ? .mixed : .embeddedText
         return PDFPageAnalysis(rects: sortTopLeft(merged), source: source)
     }
-
-    /// Exports a brand-new rasterized PDF with redactions burned into page pixels
-    /// so no hidden text layer or sensitive metadata survives in the output file.
+    
     func exportRedactedPDF(
         document: PDFDocument,
         rectsByPage: [Int: [RedactionRect]],
@@ -146,8 +146,6 @@ nonisolated final class PDFRedactor: @unchecked Sendable {
         pdfContext.closePDF()
         return outputData as Data
     }
-
-    // MARK: - Helpers
 
     private func detectInEmbeddedText(_ text: String, on page: PDFPage) -> [RedactionRect] {
         let findings = textDetector.detect(in: text)
@@ -204,11 +202,15 @@ nonisolated final class PDFRedactor: @unchecked Sendable {
     }
 
     private func mergeNonOverlapping(
-        primary: [RedactionRect],
-        secondary: [RedactionRect]
+            primary: [RedactionRect],
+            secondary: [RedactionRect]
     ) -> [RedactionRect] {
         var result = primary
         for candidate in secondary {
+            if candidate.category == .face {
+                result.append(candidate)
+                continue
+            }
             let overlaps = primary.contains { existing in
                 let inter = existing.normalizedRect.intersection(candidate.normalizedRect)
                 guard !inter.isNull else { return false }

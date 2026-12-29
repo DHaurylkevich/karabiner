@@ -11,6 +11,7 @@ protocol RedactionCanvasModel: AnyObject {
     func displayedImage(showOriginal: Bool) -> CGImage
     func selectRect(at normalizedPoint: CGPoint)
     func addRect(_ normalizedRect: CGRect)
+    func updateRect(id: UUID, to normalizedRect: CGRect)
     func toggleRect(id: UUID)
     func deleteSelected()
 }
@@ -20,6 +21,30 @@ private enum CanvasMetrics {
     static let maxZoom: CGFloat = 6.0
     static let canvasPadding: CGFloat = 12
     static let clickThreshold: CGFloat = 4
+    static let handleDiameter: CGFloat = 9
+    static let handleHitSize: CGFloat = 18
+}
+
+private enum ResizeCorner: CaseIterable {
+    case topLeft, topRight, bottomLeft, bottomRight
+
+    func point(in rect: CGRect) -> CGPoint {
+        switch self {
+        case .topLeft: CGPoint(x: rect.minX, y: rect.minY)
+        case .topRight: CGPoint(x: rect.maxX, y: rect.minY)
+        case .bottomLeft: CGPoint(x: rect.minX, y: rect.maxY)
+        case .bottomRight: CGPoint(x: rect.maxX, y: rect.maxY)
+        }
+    }
+
+    var opposite: ResizeCorner {
+        switch self {
+        case .topLeft: .bottomRight
+        case .topRight: .bottomLeft
+        case .bottomLeft: .topRight
+        case .bottomRight: .topLeft
+        }
+    }
 }
 
 struct RedactionImageCanvas<Model: RedactionCanvasModel>: View {
@@ -29,6 +54,8 @@ struct RedactionImageCanvas<Model: RedactionCanvasModel>: View {
     @State private var zoomScale: CGFloat = 1.0
     @State private var magnificationBase: CGFloat?
     @State private var draftRect: CGRect?
+    @State private var editingRect: (id: UUID, rect: CGRect)?
+    @State private var moveOrigin: (id: UUID, rect: CGRect)?
 
     var body: some View {
         VStack(spacing: 8) {
@@ -70,8 +97,11 @@ struct RedactionImageCanvas<Model: RedactionCanvasModel>: View {
                         let isSelected = rect.id == model.selectedRectId
                         let isHovered = rect.id == model.hoveredRectId
                         if isSelected || isHovered || (!showOriginal && rect.isEnabled) {
+                            let displayNormalized = (editingRect?.id == rect.id)
+                                ? editingRect!.rect
+                                : rect.normalizedRect
                             rectOverlay(
-                                for: rect,
+                                normalizedRect: displayNormalized,
                                 isSelected: isSelected,
                                 isHovered: isHovered,
                                 in: canvasSize
@@ -86,19 +116,27 @@ struct RedactionImageCanvas<Model: RedactionCanvasModel>: View {
                             .overlay { shape.stroke(Color.accentColor, lineWidth: 1.5) }
                             .allowsHitTesting(false)
                     }
+
+                    if let selected = model.selectedRect {
+                        let activeRect = (editingRect?.id == selected.id)
+                            ? editingRect!.rect
+                            : selected.normalizedRect
+                        resizeHandles(for: selected.id, rect: activeRect, in: canvasSize)
+                    }
                 }
+                .coordinateSpace(name: "canvas")
             }
             .padding(CanvasMetrics.canvasPadding)
     }
 
     @ViewBuilder
     private func rectOverlay(
-        for rect: RedactionRect,
+        normalizedRect: CGRect,
         isSelected: Bool,
         isHovered: Bool,
         in size: CGSize
     ) -> some View {
-        let shape = PositionedRect(normalized: rect.normalizedRect, containerSize: size)
+        let shape = PositionedRect(normalized: normalizedRect, containerSize: size)
         let isEmphasized = isSelected || isHovered
 
         if showOriginal && isEmphasized {
@@ -116,6 +154,38 @@ struct RedactionImageCanvas<Model: RedactionCanvasModel>: View {
                 )
                 .foregroundStyle(isEmphasized ? Color.accentColor : Color.accentColor.opacity(0.65))
                 .allowsHitTesting(false)
+        }
+    }
+
+    private func resizeHandles(for id: UUID, rect: CGRect, in size: CGSize) -> some View {
+        ForEach(ResizeCorner.allCases, id: \.self) { corner in
+            let normalizedCorner = corner.point(in: rect)
+            let anchor = corner.opposite.point(in: rect)
+
+            Circle()
+                .fill(Color.white)
+                .overlay {
+                    Circle().stroke(Color.accentColor, lineWidth: 1.75)
+                }
+                .frame(width: CanvasMetrics.handleDiameter, height: CanvasMetrics.handleDiameter)
+                .frame(width: CanvasMetrics.handleHitSize, height: CanvasMetrics.handleHitSize)
+                .contentShape(Rectangle())
+                .position(
+                    x: normalizedCorner.x * size.width,
+                    y: normalizedCorner.y * size.height
+                )
+                .gesture(
+                    DragGesture(minimumDistance: 1, coordinateSpace: .named("canvas"))
+                        .onChanged { value in
+                            let resized = resizedRect(anchor: anchor, draggedTo: value.location, in: size)
+                            editingRect = (id, resized)
+                        }
+                        .onEnded { value in
+                            let final = resizedRect(anchor: anchor, draggedTo: value.location, in: size)
+                            editingRect = nil
+                            model.updateRect(id: id, to: final)
+                        }
+                )
         }
     }
 
@@ -139,8 +209,8 @@ struct RedactionImageCanvas<Model: RedactionCanvasModel>: View {
                 .keyboardShortcut(.delete, modifiers: [])
             } else {
                 Text(showOriginal
-                     ? "Клик по области — выделить и удалить"
-                     : "Тяните — скрыть · Клик — выбрать/удалить")
+                     ? "Клик по области — выбрать, перетащить или удалить"
+                     : "Тяните — скрыть · Клик — выбрать/подвинуть")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
@@ -203,24 +273,61 @@ struct RedactionImageCanvas<Model: RedactionCanvasModel>: View {
     private func interactionGesture(in size: CGSize) -> some Gesture {
         DragGesture(minimumDistance: 0)
             .onChanged { value in
-                guard !showOriginal, dragDistance(value) >= CanvasMetrics.clickThreshold else { return }
-                draftRect = normalizedRect(from: value.startLocation, to: value.location, in: size)
+                guard dragDistance(value) >= CanvasMetrics.clickThreshold else { return }
+
+                if moveOrigin == nil,
+                   let selected = model.selectedRect,
+                   selected.normalizedRect.contains(normalizedPoint(value.startLocation, in: size)) {
+                    moveOrigin = (selected.id, selected.normalizedRect)
+                }
+
+                if let origin = moveOrigin {
+                    let dx = (value.location.x - value.startLocation.x) / max(size.width, 1)
+                    let dy = (value.location.y - value.startLocation.y) / max(size.height, 1)
+                    editingRect = (origin.id, movedRect(origin.rect, dx: dx, dy: dy))
+                } else if !showOriginal {
+                    draftRect = normalizedRect(from: value.startLocation, to: value.location, in: size)
+                }
             }
             .onEnded { value in
-                let isClick = dragDistance(value) < CanvasMetrics.clickThreshold || showOriginal
+                let isClick = dragDistance(value) < CanvasMetrics.clickThreshold
+                let activeMove = moveOrigin
+                let activeEdit = editingRect
                 let draft = normalizedRect(from: value.startLocation, to: value.location, in: size)
+
+                moveOrigin = nil
+                editingRect = nil
                 draftRect = nil
 
                 if isClick {
-                    let point = CGPoint(
-                        x: min(max(value.location.x / max(size.width, 1), 0), 1),
-                        y: min(max(value.location.y / max(size.height, 1), 0), 1)
-                    )
-                    model.selectRect(at: point)
-                } else {
+                    model.selectRect(at: normalizedPoint(value.location, in: size))
+                } else if let activeMove, let activeEdit {
+                    model.updateRect(id: activeMove.id, to: activeEdit.rect)
+                } else if !showOriginal {
                     model.addRect(draft)
                 }
             }
+    }
+
+    private func movedRect(_ rect: CGRect, dx: CGFloat, dy: CGFloat) -> CGRect {
+        let clampedX = min(max(rect.minX + dx, 0), max(0, 1 - rect.width))
+        let clampedY = min(max(rect.minY + dy, 0), max(0, 1 - rect.height))
+        return CGRect(x: clampedX, y: clampedY, width: rect.width, height: rect.height)
+    }
+
+    private func resizedRect(anchor: CGPoint, draggedTo location: CGPoint, in size: CGSize) -> CGRect {
+        let current = normalizedPoint(location, in: size)
+        let minW = min(0.5, max(2 / max(CGFloat(model.baseImage.width), 1), 0.002))
+        let minH = min(0.5, max(2 / max(CGFloat(model.baseImage.height), 1), 0.002))
+
+        let x = min(anchor.x, current.x)
+        let y = min(anchor.y, current.y)
+        let w = max(abs(current.x - anchor.x), minW)
+        let h = max(abs(current.y - anchor.y), minH)
+
+        let clampedX = min(x, 1 - w)
+        let clampedY = min(y, 1 - h)
+        return CGRect(x: max(0, clampedX), y: max(0, clampedY), width: w, height: h)
     }
 
     private func dragDistance(_ value: DragGesture.Value) -> CGFloat {
@@ -240,15 +347,22 @@ struct RedactionImageCanvas<Model: RedactionCanvasModel>: View {
         min(max(value, CanvasMetrics.minZoom), CanvasMetrics.maxZoom)
     }
 
+    private func normalizedPoint(_ point: CGPoint, in size: CGSize) -> CGPoint {
+        CGPoint(
+            x: min(max(point.x / max(size.width, 1), 0), 1),
+            y: min(max(point.y / max(size.height, 1), 0), 1)
+        )
+    }
+
     private func normalizedRect(from start: CGPoint, to end: CGPoint, in size: CGSize) -> CGRect {
-        guard size.width > 0, size.height > 0 else { return .zero }
-
-        let x1 = min(max(start.x / size.width, 0), 1)
-        let y1 = min(max(start.y / size.height, 0), 1)
-        let x2 = min(max(end.x / size.width, 0), 1)
-        let y2 = min(max(end.y / size.height, 0), 1)
-
-        return CGRect(x: min(x1, x2), y: min(y1, y2), width: abs(x2 - x1), height: abs(y2 - y1))
+        let p1 = normalizedPoint(start, in: size)
+        let p2 = normalizedPoint(end, in: size)
+        return CGRect(
+            x: min(p1.x, p2.x),
+            y: min(p1.y, p2.y),
+            width: abs(p2.x - p1.x),
+            height: abs(p2.y - p1.y)
+        )
     }
 }
 

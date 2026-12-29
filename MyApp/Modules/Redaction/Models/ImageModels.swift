@@ -18,7 +18,7 @@ nonisolated enum ImageMaskStyle: String, CaseIterable, Identifiable {
 
 nonisolated struct RedactionRect: Identifiable, Equatable {
     let id = UUID()
-    let normalizedRect: CGRect
+    var normalizedRect: CGRect
     var label: String
     var category: RedactionCategory = .manual
     var isEnabled: Bool = true

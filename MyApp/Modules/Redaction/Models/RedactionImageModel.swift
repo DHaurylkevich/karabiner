@@ -115,6 +115,18 @@ final class RedactionImageModel: RedactionCanvasModel {
         rerender()
     }
 
+    func updateRect(id: UUID, to normalizedRect: CGRect) {
+        let pixelWidth = normalizedRect.width * CGFloat(baseImage.width)
+        let pixelHeight = normalizedRect.height * CGFloat(baseImage.height)
+        guard pixelWidth >= 2, pixelHeight >= 2,
+              let index = rects.firstIndex(where: { $0.id == id }),
+              rects[index].normalizedRect != normalizedRect else { return }
+
+        recordUndoSnapshot()
+        rects[index].normalizedRect = normalizedRect
+        rerender()
+    }
+
     func isEnabledBinding(for id: UUID) -> Binding<Bool> {
         Binding(
             get: { [weak self] in
@@ -127,14 +139,16 @@ final class RedactionImageModel: RedactionCanvasModel {
     }
 
     func setRectEnabled(id: UUID, isEnabled: Bool) {
-        guard let index = rects.firstIndex(where: { $0.id == id }),
-              rects[index].isEnabled != isEnabled else { return }
-        rects[index].isEnabled = isEnabled
-        rerender()
-    }
+            guard let index = rects.firstIndex(where: { $0.id == id }),
+                  rects[index].isEnabled != isEnabled else { return }
+            recordUndoSnapshot()
+            rects[index].isEnabled = isEnabled
+            rerender()
+        }
 
     func toggleRect(id: UUID) {
         guard let index = rects.firstIndex(where: { $0.id == id }) else { return }
+        recordUndoSnapshot()
         rects[index].isEnabled.toggle()
         rerender()
     }
@@ -230,7 +244,7 @@ final class RedactionImageModel: RedactionCanvasModel {
 
             do {
                 try data.write(to: url, options: .atomic)
-                statusMessage = "Сохранено: \(url.lastPathComponent)"
+                statusMessage = "Сохранено (без EXIF): \(url.lastPathComponent)"
             } catch {
                 statusMessage = error.localizedDescription
             }

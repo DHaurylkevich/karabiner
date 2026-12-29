@@ -148,8 +148,6 @@ nonisolated struct SensitiveTextDetector: Sendable {
             }
     }
 
-    // MARK: - Regex Detection
-
     private func detectRegexCandidates(in text: String) -> [Candidate] {
         var candidates: [Candidate] = []
         let fullRange = NSRange(text.startIndex..<text.endIndex, in: text)
@@ -194,8 +192,6 @@ nonisolated struct SensitiveTextDetector: Sendable {
         }
     }
 
-    // MARK: - NLTagger Name Detection
-
     private func detectNameCandidates(in text: String) -> [Candidate] {
         guard !text.isEmpty else { return [] }
 
@@ -217,7 +213,6 @@ nonisolated struct SensitiveTextDetector: Sendable {
             return true
         }
 
-        // Merge adjacent personalName tokens separated only by spaces or hyphens.
         var mergedRanges: [Range<String.Index>] = []
         for range in rawRanges {
             if let last = mergedRanges.last {
@@ -272,8 +267,6 @@ nonisolated struct SensitiveTextDetector: Sendable {
         }
         return candidates
     }
-
-    // MARK: - Validators
 
     private static let snilsShapeRegex: NSRegularExpression? = try? NSRegularExpression(
         pattern: #"^\d{3}-\d{3}-\d{3}[ ]\d{2}$"#

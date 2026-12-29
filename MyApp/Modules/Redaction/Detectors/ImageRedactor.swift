@@ -78,7 +78,17 @@ nonisolated final class ImageRedactor: @unchecked Sendable {
         ) else {
             return nil
         }
-        CGImageDestinationAddImage(destination, image, nil)
+
+        let cleanOptions: [CFString: Any] = [
+            kCGImageMetadataShouldExcludeXMP: true,
+            kCGImagePropertyExifDictionary: kCFNull as Any,
+            kCGImagePropertyExifAuxDictionary: kCFNull as Any,
+            kCGImagePropertyGPSDictionary: kCFNull as Any,
+            kCGImagePropertyTIFFDictionary: kCFNull as Any,
+            kCGImagePropertyIPTCDictionary: kCFNull as Any,
+            kCGImagePropertyPNGDictionary: kCFNull as Any
+        ]
+        CGImageDestinationAddImageAndMetadata(destination, image, nil, cleanOptions as CFDictionary)
         guard CGImageDestinationFinalize(destination) else { return nil }
         return data as Data
     }

@@ -8,10 +8,14 @@ struct RedactionTextView: View {
     let onClose: () -> Void
 
     @State private var findings: [TextFinding]
+    @State private var undoStack: [[TextFinding]] = []
+    @State private var hoveredFindingId: UUID?
     @State private var maskStyle: TextMaskStyle = .block
     @State private var showOriginal = false
     @State private var manualPhrase = ""
     @State private var statusMessage: String?
+
+    private static let maxUndoDepth = 30
 
     init(
         sourceURL: URL,
@@ -38,14 +42,49 @@ struct RedactionTextView: View {
                   let upper = AttributedString.Index(finding.range.upperBound, within: attributed) else {
                 continue
             }
-            attributed[lower..<upper].backgroundColor = finding.isEnabled
-                ? Color.accentColor.opacity(0.22)
-                : Color.secondary.opacity(0.14)
-            if finding.isEnabled {
+            let isHovered = finding.id == hoveredFindingId
+            if isHovered {
+                attributed[lower..<upper].backgroundColor = Color.accentColor.opacity(0.45)
                 attributed[lower..<upper].underlineStyle = .single
+            } else {
+                attributed[lower..<upper].backgroundColor = finding.isEnabled
+                    ? Color.accentColor.opacity(0.22)
+                    : Color.secondary.opacity(0.14)
+                if finding.isEnabled {
+                    attributed[lower..<upper].underlineStyle = .single
+                }
             }
         }
         return attributed
+    }
+
+    private var highlightedRedactedText: AttributedString {
+        guard let hoveredFindingId else {
+            return AttributedString(redactedText)
+        }
+
+        let active = findings
+            .filter(\.isEnabled)
+            .sorted { $0.range.lowerBound < $1.range.lowerBound }
+
+        var result = AttributedString()
+        var cursor = originalText.startIndex
+
+        for finding in active {
+            guard finding.range.lowerBound >= cursor else { continue }
+            result += AttributedString(originalText[cursor..<finding.range.lowerBound])
+
+            var masked = AttributedString(service.maskedValue(for: finding, style: maskStyle))
+            if finding.id == hoveredFindingId {
+                masked.backgroundColor = Color.accentColor.opacity(0.42)
+                masked.foregroundColor = Color.accentColor
+            }
+            result += masked
+            cursor = finding.range.upperBound
+        }
+
+        result += AttributedString(originalText[cursor...])
+        return result
     }
 
     private var activeCount: Int {
@@ -74,7 +113,7 @@ struct RedactionTextView: View {
     private var documentArea: some View {
         VStack(spacing: 12) {
             ScrollView {
-                Text(showOriginal ? highlightedOriginalText : AttributedString(redactedText))
+                Text(showOriginal ? highlightedOriginalText : highlightedRedactedText)
                     .font(.system(size: 13, design: .monospaced))
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .textSelection(.enabled)
@@ -111,12 +150,7 @@ struct RedactionTextView: View {
                 title: "Найденное",
                 count: findings.count,
                 allEnabled: allEnabled,
-                onToggleAll: {
-                    let nextState = !allEnabled
-                    for index in findings.indices {
-                        findings[index].isEnabled = nextState
-                    }
-                }
+                onToggleAll: toggleAll
             )
 
             if findings.isEmpty {
@@ -133,9 +167,17 @@ struct RedactionTextView: View {
                             label: finding.value,
                             isMonospaced: true,
                             isStrikethrough: finding.isEnabled,
+                            isSelected: finding.id == hoveredFindingId,
                             showDelete: finding.isManual,
                             onDelete: { removeFinding(id: finding.id) }
                         )
+                        .onHover { hovering in
+                            if hovering {
+                                hoveredFindingId = finding.id
+                            } else if hoveredFindingId == finding.id {
+                                hoveredFindingId = nil
+                            }
+                        }
                     }
                 }
                 .listStyle(.bordered)
@@ -156,8 +198,28 @@ struct RedactionTextView: View {
             Button("Копировать", action: copyToClipboard)
                 .frame(maxWidth: .infinity)
 
-            Button("Закрыть", action: onClose)
+            Button("Отменить", action: undo)
+                .keyboardShortcut("z", modifiers: .command)
+                .disabled(undoStack.isEmpty)
                 .frame(maxWidth: .infinity)
+        }
+
+        Button("Закрыть", action: onClose)
+            .frame(maxWidth: .infinity)
+    }
+
+    private func recordUndoSnapshot() {
+        undoStack.append(findings)
+        if undoStack.count > Self.maxUndoDepth {
+            undoStack.removeFirst()
+        }
+    }
+
+    private func undo() {
+        guard let previous = undoStack.popLast() else { return }
+        findings = previous
+        if let hovered = hoveredFindingId, !findings.contains(where: { $0.id == hovered }) {
+            hoveredFindingId = nil
         }
     }
 
@@ -167,15 +229,30 @@ struct RedactionTextView: View {
                 findings.first(where: { $0.id == id })?.isEnabled ?? false
             },
             set: { newValue in
-                guard let index = findings.firstIndex(where: { $0.id == id }) else { return }
+                guard let index = findings.firstIndex(where: { $0.id == id }),
+                      findings[index].isEnabled != newValue else { return }
+                recordUndoSnapshot()
                 findings[index].isEnabled = newValue
             }
         )
     }
 
+    private func toggleAll() {
+        guard !findings.isEmpty else { return }
+        recordUndoSnapshot()
+        let nextState = !allEnabled
+        for index in findings.indices {
+            findings[index].isEnabled = nextState
+        }
+    }
+
     private func removeFinding(id: UUID) {
         guard let index = findings.firstIndex(where: { $0.id == id }) else { return }
+        recordUndoSnapshot()
         findings.remove(at: index)
+        if hoveredFindingId == id {
+            hoveredFindingId = nil
+        }
     }
 
     private func addManual() {
@@ -183,6 +260,7 @@ struct RedactionTextView: View {
         if updated.count == findings.count {
             statusMessage = "Совпадений не найдено или уже скрыто"
         } else {
+            recordUndoSnapshot()
             findings = updated
             manualPhrase = ""
             showOriginal = false

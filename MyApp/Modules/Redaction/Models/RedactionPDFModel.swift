@@ -176,6 +176,22 @@ final class RedactionPDFModel {
         rerender()
     }
 
+    func updateRect(id: UUID, to normalizedRect: CGRect) {
+        guard let currentPageImage else { return }
+        let pixelWidth = normalizedRect.width * CGFloat(currentPageImage.width)
+        let pixelHeight = normalizedRect.height * CGFloat(currentPageImage.height)
+        let pageIndex = currentPageIndex
+        guard pixelWidth >= 2, pixelHeight >= 2,
+              var list = rectsByPage[pageIndex],
+              let index = list.firstIndex(where: { $0.id == id }),
+              list[index].normalizedRect != normalizedRect else { return }
+
+        recordUndoSnapshot(for: pageIndex)
+        list[index].normalizedRect = normalizedRect
+        rectsByPage[pageIndex] = list
+        rerender()
+    }
+
     func isEnabledBinding(for id: UUID) -> Binding<Bool> {
         Binding(
             get: { [weak self] in
@@ -192,6 +208,7 @@ final class RedactionPDFModel {
         guard var list = rectsByPage[pageIndex],
               let index = list.firstIndex(where: { $0.id == id }),
               list[index].isEnabled != isEnabled else { return }
+        recordUndoSnapshot(for: pageIndex)
         list[index].isEnabled = isEnabled
         rectsByPage[pageIndex] = list
         rerender()
@@ -201,11 +218,11 @@ final class RedactionPDFModel {
         let pageIndex = currentPageIndex
         guard var list = rectsByPage[pageIndex],
               let index = list.firstIndex(where: { $0.id == id }) else { return }
+        recordUndoSnapshot(for: pageIndex)
         list[index].isEnabled.toggle()
         rectsByPage[pageIndex] = list
         rerender()
     }
-
     func toggleAllOnPage() {
         let pageIndex = currentPageIndex
         guard var list = rectsByPage[pageIndex], !list.isEmpty else { return }
@@ -456,6 +473,7 @@ final class PDFPageCanvasAdapter: RedactionCanvasModel {
 
     func selectRect(at normalizedPoint: CGPoint) { parent.selectRect(at: normalizedPoint) }
     func addRect(_ normalizedRect: CGRect) { parent.addRect(normalizedRect) }
+    func updateRect(id: UUID, to normalizedRect: CGRect) { parent.updateRect(id: id, to: normalizedRect) }
     func toggleRect(id: UUID) { parent.toggleRect(id: id) }
     func deleteSelected() { parent.deleteSelected() }
 }

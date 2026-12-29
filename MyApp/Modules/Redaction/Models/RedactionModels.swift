@@ -15,6 +15,7 @@ nonisolated struct ImportedDocument {
 
 nonisolated enum RedactionCategory: String, CaseIterable {
     case name
+    case face
     case email
     case phone
     case card
@@ -28,6 +29,7 @@ nonisolated enum RedactionCategory: String, CaseIterable {
     var title: String {
         switch self {
         case .name: return "Имя / ФИО"
+        case .face: return "Лицо / фото"
         case .email: return "Email"
         case .phone: return "Телефон"
         case .card: return "Карта"
