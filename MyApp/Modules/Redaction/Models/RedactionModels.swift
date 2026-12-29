@@ -14,22 +14,28 @@ nonisolated struct ImportedDocument {
 }
 
 nonisolated enum RedactionCategory: String, CaseIterable {
+    case name
     case email
     case phone
     case card
+    case iban
+    case snils
+    case passport
     case ip
     case secret
-    case passport
     case manual
 
     var title: String {
         switch self {
+        case .name: return "Имя / ФИО"
         case .email: return "Email"
         case .phone: return "Телефон"
         case .card: return "Карта"
+        case .iban: return "IBAN"
+        case .snils: return "СНИЛС"
+        case .passport: return "Паспорт"
         case .ip: return "IP-адрес"
         case .secret: return "Ключ / токен"
-        case .passport: return "Паспорт"
         case .manual: return "Вручную"
         }
     }
