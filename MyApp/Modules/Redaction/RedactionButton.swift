@@ -7,14 +7,14 @@ struct RedactionButton: FileAccepting {
     let icon = "eye.slash"
     let allowedTypes: [UTType] = [.text, .image, .pdf]
 
-    let service: RedactionService
+    let loader: DocumentLoader
     let onOpen: @MainActor (ImportedDocument) -> Void
 
     func handle(_ files: [URL]) async throws {
         guard let url = files.first else { return }
-        let service = self.service
+        let loader = self.loader
         let document = try await Task.detached(priority: .userInitiated) {
-            try service.loadDocument(from: url)
+            try loader.load(from: url)
         }.value
         onOpen(document)
     }

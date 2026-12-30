@@ -95,6 +95,7 @@ nonisolated final class ImageRedactor: @unchecked Sendable {
     }
     
     private func opaqueCopy(of image: CGImage) -> CGImage? {
+        let bounds = CGRect(x: 0, y: 0, width: image.width, height: image.height)
         guard let ctx = CGContext(
             data: nil,
             width: image.width,
@@ -106,10 +107,12 @@ nonisolated final class ImageRedactor: @unchecked Sendable {
         ) else {
             return nil
         }
-        ctx.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+        ctx.setFillColor(CGColor(red: 1, green: 1, blue: 1, alpha: 1))
+        ctx.fill(bounds)
+        ctx.draw(image, in: bounds)
         return ctx.makeImage()
     }
-
+    
     private func pixelRect(from normalized: CGRect, width: CGFloat, height: CGFloat) -> CGRect {
         let bounds = CGRect(x: 0, y: 0, width: width, height: height)
         let x = max(0, min(width, normalized.minX * width))
@@ -157,4 +160,6 @@ nonisolated final class ImageRedactor: @unchecked Sendable {
         guard let output = filter.outputImage else { return nil }
         return ciContext.createCGImage(output, from: box)
     }
+    
+    
 }

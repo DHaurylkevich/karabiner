@@ -33,17 +33,20 @@ final class RedactionPDFModel {
         let rects: [RedactionRect]
     }
 
-    private var undoStack: [UndoEntry] = []
+    private var undoStack = UndoStack<UndoEntry>()
     @ObservationIgnored private var scannedPages: Set<Int> = []
     @ObservationIgnored private var pageImageCache: [Int: CGImage] = [:]
     @ObservationIgnored private var cacheOrder: [Int] = []
     @ObservationIgnored private var nextManualNumberByPage: [Int: Int] = [:]
+    @ObservationIgnored private let pdfQueue = DispatchQueue(
+        label: "RedactionPDFModel.pdfQueue",
+        qos: .userInitiated
+    )
     @ObservationIgnored private var renderTask: Task<Void, Never>?
     @ObservationIgnored private var scanAllTask: Task<Void, Never>?
     @ObservationIgnored private var loadPageTask: Task<Void, Never>?
     @ObservationIgnored private var hasStarted = false
 
-    private static let maxUndoDepth = 30
     private static let maxCachedPages = 6
 
     init(
@@ -80,7 +83,7 @@ final class RedactionPDFModel {
     }
 
     var canUndo: Bool {
-        !undoStack.isEmpty
+        undoStack.canUndo
     }
 
     var canGoPrevious: Bool {
@@ -136,15 +139,12 @@ final class RedactionPDFModel {
     }
 
     func selectRect(at normalizedPoint: CGPoint) {
-        selectedRectId = currentRects
-            .filter { $0.normalizedRect.contains(normalizedPoint) }
-            .min { lhs, rhs in
-                (lhs.normalizedRect.width * lhs.normalizedRect.height)
-                    < (rhs.normalizedRect.width * rhs.normalizedRect.height)
-            }?
-            .id
+        selectedRectId = RedactionRectGeometry.smallestRectID(
+            containing: normalizedPoint,
+            in: currentRects
+        )
     }
-
+    
     func addRect(_ normalizedRect: CGRect) {
         guard let currentPageImage else { return }
         let pixelWidth = normalizedRect.width * CGFloat(currentPageImage.width)
@@ -210,13 +210,8 @@ final class RedactionPDFModel {
     }
 
     func toggleRect(id: UUID) {
-        let pageIndex = currentPageIndex
-        guard var list = rectsByPage[pageIndex],
-              let index = list.firstIndex(where: { $0.id == id }) else { return }
-        recordUndoSnapshot(for: pageIndex)
-        list[index].isEnabled.toggle()
-        rectsByPage[pageIndex] = list
-        rerender()
+        guard let current = currentRects.first(where: { $0.id == id }) else { return }
+        setRectEnabled(id: id, isEnabled: !current.isEnabled)
     }
 
     func toggleAllOnPage() {
@@ -249,7 +244,7 @@ final class RedactionPDFModel {
     }
 
     func undo() {
-        guard let entry = undoStack.popLast() else { return }
+        guard let entry = undoStack.pop() else { return }
         rectsByPage[entry.pageIndex] = entry.rects
         if entry.pageIndex == currentPageIndex {
             if let selected = selectedRectId, !entry.rects.contains(where: { $0.id == selected }) {
@@ -294,24 +289,26 @@ final class RedactionPDFModel {
             guard let self else { return }
             defer { self.isSaving = false }
 
+            self.scanAllTask?.cancel()
+            await self.scanAllTask?.value
+
             let unscanned = (0..<self.pageCount).filter { !self.scannedPages.contains($0) }
             if !unscanned.isEmpty {
                 self.statusMessage = "Проверяем оставшиеся страницы…"
                 for pageIndex in unscanned {
-                    let analysis = await self.analyzePage(at: pageIndex)
-                    guard let analysis else { continue }
+                    guard let analysis = await self.analyzePage(at: pageIndex) else { continue }
                     self.applyScanResult(analysis, for: pageIndex)
                 }
             }
 
             let rectsSnapshot = self.rectsByPage
-            let data = await Task.detached(priority: .userInitiated) {
+            let data = await self.performPDFWork {
                 pdfRedactor.exportRedactedPDF(
                     document: document,
                     rectsByPage: rectsSnapshot,
                     style: style
                 )
-            }.value
+            }
 
             guard let data else {
                 self.statusMessage = "Не удалось подготовить PDF"
@@ -334,30 +331,31 @@ final class RedactionPDFModel {
             }
         }
     }
-
+    
     private func loadCurrentPage() {
         loadPageTask?.cancel()
         let pageIndex = currentPageIndex
-
+        
         if let cached = pageImageCache[pageIndex] {
             currentPageImage = cached
             renderedImage = cached
             rerender()
             return
         }
-
+        
         currentPageImage = nil
         renderedImage = nil
         let document = self.document
         let pdfRedactor = self.pdfRedactor
-
+        
         loadPageTask = Task { @MainActor [weak self] in
-            let image = await Task.detached(priority: .userInitiated) { () -> CGImage? in
+            guard let self else { return }
+            let image = await self.performPDFWork { () -> CGImage? in
                 guard let page = document.page(at: pageIndex) else { return nil }
                 return pdfRedactor.renderPage(page)
-            }.value
-            guard !Task.isCancelled, let self, self.currentPageIndex == pageIndex else { return }
-
+            }
+            guard !Task.isCancelled, self.currentPageIndex == pageIndex else { return }
+            
             if let image {
                 self.cacheImage(image, for: pageIndex)
                 self.currentPageImage = image
@@ -400,14 +398,15 @@ final class RedactionPDFModel {
         let pdfRedactor = self.pdfRedactor
         let cachedImage = self.pageImageCache[pageIndex]
 
-        return await Task.detached(priority: .userInitiated) {
+        return await performPDFWork {
             guard let page = document.page(at: pageIndex) else { return nil }
             guard let image = cachedImage ?? pdfRedactor.renderPage(page) else { return nil }
             return try? pdfRedactor.detectSensitiveRegions(on: page, renderedImage: image)
-        }.value
+        }
     }
 
     private func applyScanResult(_ analysis: PDFPageAnalysis, for pageIndex: Int) {
+        guard !scannedPages.contains(pageIndex) else { return }
         scannedPages.insert(pageIndex)
         scannedPagesCount = scannedPages.count
         sourceByPage[pageIndex] = analysis.source
@@ -433,9 +432,16 @@ final class RedactionPDFModel {
     }
 
     private func recordUndoSnapshot(for pageIndex: Int) {
-        undoStack.append(UndoEntry(pageIndex: pageIndex, rects: rectsByPage[pageIndex] ?? []))
-        if undoStack.count > Self.maxUndoDepth {
-            undoStack.removeFirst()
+        undoStack.record(UndoEntry(pageIndex: pageIndex, rects: rectsByPage[pageIndex] ?? []))
+    }
+    
+    private func performPDFWork<T: Sendable>(
+        _ work: @escaping @Sendable () -> T
+    ) async -> T {
+        await withCheckedContinuation { continuation in
+            pdfQueue.async {
+                continuation.resume(returning: work())
+            }
         }
     }
 }

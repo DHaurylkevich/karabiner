@@ -3,7 +3,6 @@ import Foundation
 import Observation
 import SwiftUI
 import AppKit
-import UniformTypeIdentifiers
 
 @MainActor
 @Observable
@@ -24,13 +23,12 @@ final class RedactionImageModel: RedactionCanvasModel {
     var isSaving = false
     var statusMessage: String?
 
-    private var undoStack: [[RedactionRect]] = []
     @ObservationIgnored private var nextManualNumber = 1
     @ObservationIgnored private var renderTask: Task<Void, Never>?
     @ObservationIgnored private var scanTask: Task<Void, Never>?
     @ObservationIgnored private var hasScanned = false
-
-    private static let maxUndoDepth = 30
+    
+    private var undoStack = UndoStack<[RedactionRect]>()
 
     init(
         sourceURL: URL,
@@ -54,10 +52,6 @@ final class RedactionImageModel: RedactionCanvasModel {
 
     var allEnabled: Bool {
         !rects.isEmpty && activeCount == rects.count
-    }
-
-    var canUndo: Bool {
-        !undoStack.isEmpty
     }
 
     var selectedRect: RedactionRect? {
@@ -85,21 +79,15 @@ final class RedactionImageModel: RedactionCanvasModel {
     }
 
     func selectRect(at normalizedPoint: CGPoint) {
-        selectedRectId = rects
-            .filter { $0.normalizedRect.contains(normalizedPoint) }
-            .min { lhs, rhs in
-                (lhs.normalizedRect.width * lhs.normalizedRect.height)
-                    < (rhs.normalizedRect.width * rhs.normalizedRect.height)
-            }?
-            .id
+        selectedRectId = RedactionRectGeometry.smallestRectID(containing: normalizedPoint, in: rects)
     }
 
     func addRect(_ normalizedRect: CGRect) {
-        let pixelWidth = normalizedRect.width * CGFloat(baseImage.width)
-        let pixelHeight = normalizedRect.height * CGFloat(baseImage.height)
-        guard pixelWidth >= 2, pixelHeight >= 2 else { return }
+        guard RedactionRectGeometry.isValidPixelSize(
+            normalizedRect, imageWidth: baseImage.width, imageHeight: baseImage.height
+        ) else { return }
 
-        recordUndoSnapshot()
+        undoStack.record(rects)
         let item = RedactionRect(
             normalizedRect: normalizedRect,
             label: "Область \(nextManualNumber)",
@@ -113,14 +101,16 @@ final class RedactionImageModel: RedactionCanvasModel {
         rerender()
     }
 
+    var canUndo: Bool {
+        undoStack.canUndo
+    }
+    
     func updateRect(id: UUID, to normalizedRect: CGRect) {
-        let pixelWidth = normalizedRect.width * CGFloat(baseImage.width)
-        let pixelHeight = normalizedRect.height * CGFloat(baseImage.height)
-        guard pixelWidth >= 2, pixelHeight >= 2,
+        guard RedactionRectGeometry.isValidPixelSize(normalizedRect, imageWidth: baseImage.width, imageHeight: baseImage.height),
               let index = rects.firstIndex(where: { $0.id == id }),
               rects[index].normalizedRect != normalizedRect else { return }
 
-        recordUndoSnapshot()
+        undoStack.record(rects)
         rects[index].normalizedRect = normalizedRect
         rerender()
     }
@@ -139,21 +129,19 @@ final class RedactionImageModel: RedactionCanvasModel {
     func setRectEnabled(id: UUID, isEnabled: Bool) {
         guard let index = rects.firstIndex(where: { $0.id == id }),
               rects[index].isEnabled != isEnabled else { return }
-        recordUndoSnapshot()
+        undoStack.record(rects)
         rects[index].isEnabled = isEnabled
         rerender()
     }
 
     func toggleRect(id: UUID) {
-        guard let index = rects.firstIndex(where: { $0.id == id }) else { return }
-        recordUndoSnapshot()
-        rects[index].isEnabled.toggle()
-        rerender()
+        guard let current = rects.first(where: { $0.id == id }) else { return }
+        setRectEnabled(id: id, isEnabled: !current.isEnabled)
     }
-
+    
     func toggleAll() {
         guard !rects.isEmpty else { return }
-        recordUndoSnapshot()
+        undoStack.record(rects)
         let nextState = !allEnabled
         for index in rects.indices {
             rects[index].isEnabled = nextState
@@ -163,7 +151,7 @@ final class RedactionImageModel: RedactionCanvasModel {
 
     func deleteRect(id: UUID) {
         guard let index = rects.firstIndex(where: { $0.id == id }) else { return }
-        recordUndoSnapshot()
+        undoStack.record(rects)
         rects.remove(at: index)
         if selectedRectId == id { selectedRectId = nil }
         if hoveredRectId == id { hoveredRectId = nil }
@@ -176,7 +164,7 @@ final class RedactionImageModel: RedactionCanvasModel {
     }
 
     func undo() {
-        guard let previous = undoStack.popLast() else { return }
+        guard let previous = undoStack.pop() else { return }
         rects = previous
         if let selected = selectedRectId, !rects.contains(where: { $0.id == selected }) {
             selectedRectId = nil
@@ -267,13 +255,6 @@ final class RedactionImageModel: RedactionCanvasModel {
         }
     }
     
-    private func recordUndoSnapshot() {
-        undoStack.append(rects)
-        if undoStack.count > Self.maxUndoDepth {
-            undoStack.removeFirst()
-        }
-    }
-
     private func startAutoDetectIfNeeded() {
         guard autoDetect, !hasScanned else { return }
         hasScanned = true

@@ -95,3 +95,39 @@ struct RedactionListRow: View {
         .contentShape(Rectangle())
     }
 }
+
+struct RedactionRectList: View {
+    let rects: [RedactionRect]
+    @Binding var selectedRectId: UUID?
+    @Binding var hoveredRectId: UUID?
+    let isEnabledBinding: (UUID) -> Binding<Bool>
+    let onDelete: (UUID) -> Void
+
+    var body: some View {
+        List {
+            ForEach(rects) { rect in
+                let isSelected = rect.id == selectedRectId
+                RedactionListRow(
+                    isEnabled: isEnabledBinding(rect.id),
+                    categoryTitle: rect.isManual ? nil : rect.category.title,
+                    label: rect.label,
+                    isMonospaced: !rect.isManual,
+                    isStrikethrough: !rect.isManual && rect.isEnabled,
+                    isSelected: isSelected,
+                    onDelete: { onDelete(rect.id) }
+                )
+                .onTapGesture {
+                    selectedRectId = isSelected ? nil : rect.id
+                }
+                .onHover { hovering in
+                    if hovering {
+                        hoveredRectId = rect.id
+                    } else if hoveredRectId == rect.id {
+                        hoveredRectId = nil
+                    }
+                }
+            }
+        }
+        .listStyle(.bordered)
+    }
+}

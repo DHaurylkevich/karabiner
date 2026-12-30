@@ -93,7 +93,7 @@ nonisolated final class PDFRedactor: @unchecked Sendable {
         if trimmedCount >= 12 {
             let faceRects = (try? imageDetector.detectFaces(in: renderedImage)) ?? []
             return PDFPageAnalysis(
-                rects: faceRects + sortTopLeft(embeddedRects),
+                rects: faceRects + RedactionRectGeometry.sortTopLeft(embeddedRects),
                 source: .embeddedText
             )
         }
@@ -106,7 +106,7 @@ nonisolated final class PDFRedactor: @unchecked Sendable {
         
         let merged = mergeNonOverlapping(primary: embeddedRects, secondary: ocrRects)
         let source: PDFDetectionSource = merged.count > embeddedRects.count ? .mixed : .embeddedText
-        return PDFPageAnalysis(rects: sortTopLeft(merged), source: source)
+        return PDFPageAnalysis(rects: RedactionRectGeometry.sortTopLeft(merged), source: source)
     }
     
     func exportRedactedPDF(
@@ -175,7 +175,12 @@ nonisolated final class PDFRedactor: @unchecked Sendable {
                     height: transformed.height / size.height
                 )
 
-                let padded = padAndClamp(normalized)
+                let padded = RedactionRectGeometry.paddedAndClamped(
+                    normalized,
+                    padX: normalized.height * 0.14,
+                    padTop: normalized.height * 0.10,
+                    padBottom: normalized.height * 0.10
+                )
                 guard padded.width > 0, padded.height > 0 else { continue }
 
                 rects.append(
@@ -191,14 +196,6 @@ nonisolated final class PDFRedactor: @unchecked Sendable {
         }
 
         return rects
-    }
-
-    private func padAndClamp(_ rect: CGRect) -> CGRect {
-        let padX = rect.height * 0.14
-        let padY = rect.height * 0.10
-        return rect
-            .insetBy(dx: -padX, dy: -padY)
-            .intersection(CGRect(x: 0, y: 0, width: 1, height: 1))
     }
 
     private func mergeNonOverlapping(
@@ -225,15 +222,6 @@ nonisolated final class PDFRedactor: @unchecked Sendable {
             }
         }
         return result
-    }
-
-    private func sortTopLeft(_ rects: [RedactionRect]) -> [RedactionRect] {
-        rects.sorted {
-            if abs($0.normalizedRect.minY - $1.normalizedRect.minY) > 0.02 {
-                return $0.normalizedRect.minY < $1.normalizedRect.minY
-            }
-            return $0.normalizedRect.minX < $1.normalizedRect.minX
-        }
     }
 
     private func normalizedRotation(_ rotation: Int) -> Int {
